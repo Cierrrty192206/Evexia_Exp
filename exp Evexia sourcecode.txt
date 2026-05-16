@@ -1,0 +1,341 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  runApp(const FitnessRPGApp());
+}
+
+class FitnessRPGApp extends StatelessWidget {
+  const FitnessRPGApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Fitness RPG',
+      theme: ThemeData.dark(),
+      home: const HomePage(),
+    );
+  }
+}
+
+class Player {
+  String name;
+  int level;
+  int xp;
+  int xpNeeded;
+  int coins;
+  int workoutsCompleted;
+  String title;
+
+  Player({
+    required this.name,
+    required this.level,
+    required this.xp,
+    required this.xpNeeded,
+    required this.coins,
+    required this.workoutsCompleted,
+    required this.title,
+  });
+
+  Map<String, dynamic> toJson() {
+    return {
+      'name': name,
+      'level': level,
+      'xp': xp,
+      'xpNeeded': xpNeeded,
+      'coins': coins,
+      'workoutsCompleted': workoutsCompleted,
+      'title': title,
+    };
+  }
+
+  factory Player.fromJson(Map<String, dynamic> json) {
+    return Player(
+      name: json['name'],
+      level: json['level'],
+      xp: json['xp'],
+      xpNeeded: json['xpNeeded'],
+      coins: json['coins'],
+      workoutsCompleted: json['workoutsCompleted'],
+      title: json['title'],
+    );
+  }
+}
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  Player player = Player(
+    name: 'Fitness Warrior',
+    level: 1,
+    xp: 0,
+    xpNeeded: 100,
+    coins: 0,
+    workoutsCompleted: 0,
+    title: 'Beginner',
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    loadPlayer();
+  }
+
+  Future<void> savePlayer() async {
+    final prefs = await SharedPreferences.getInstance();
+    prefs.setString('playerData', jsonEncode(player.toJson()));
+  }
+
+  Future<void> loadPlayer() async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = prefs.getString('playerData');
+
+    if (data != null) {
+      setState(() {
+        player = Player.fromJson(jsonDecode(data));
+      });
+    }
+  }
+
+  void gainXP(int amount) {
+    setState(() {
+      player.xp += amount;
+      player.coins += amount ~/ 2;
+      player.workoutsCompleted++;
+
+      while (player.xp >= player.xpNeeded) {
+        player.xp -= player.xpNeeded;
+        player.level++;
+        player.xpNeeded += 50;
+
+        if (player.level >= 20) {
+          player.title = 'Mythic Champion';
+        } else if (player.level >= 10) {
+          player.title = 'Elite Athlete';
+        } else if (player.level >= 5) {
+          player.title = 'Fitness Knight';
+        }
+      }
+    });
+
+    savePlayer();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('+$amount XP Earned!'),
+      ),
+    );
+  }
+
+  Future<void> resetProgress() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('playerData');
+
+    setState(() {
+      player = Player(
+        name: 'Fitness Warrior',
+        level: 1,
+        xp: 0,
+        xpNeeded: 100,
+        coins: 0,
+        workoutsCompleted: 0,
+        title: 'Beginner',
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    double progress = player.xp / player.xpNeeded;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F172A),
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        title: const Text('Fitness RPG'),
+        centerTitle: true,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(25),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    player.name,
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Title: ${player.title}',
+                    style: const TextStyle(
+                      color: Colors.amber,
+                      fontSize: 18,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Level ${player.level}',
+                    style: const TextStyle(fontSize: 22),
+                  ),
+                  const SizedBox(height: 20),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: LinearProgressIndicator(
+                      value: progress,
+                      minHeight: 18,
+                      backgroundColor: Colors.grey,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'XP: ${player.xp} / ${player.xpNeeded}',
+                    style: const TextStyle(fontSize: 16),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: statCard(
+                    title: 'Coins',
+                    value: player.coins.toString(),
+                    icon: Icons.monetization_on,
+                  ),
+                ),
+                const SizedBox(width: 15),
+                Expanded(
+                  child: statCard(
+                    title: 'Workouts',
+                    value: player.workoutsCompleted.toString(),
+                    icon: Icons.fitness_center,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 25),
+            workoutButton(
+              title: 'Light Workout (+25 XP)',
+              color: Colors.green,
+              xp: 25,
+            ),
+            const SizedBox(height: 15),
+            workoutButton(
+              title: 'Medium Workout (+50 XP)',
+              color: Colors.blue,
+              xp: 50,
+            ),
+            const SizedBox(height: 15),
+            workoutButton(
+              title: 'Hardcore Workout (+100 XP)',
+              color: Colors.red,
+              xp: 100,
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.grey.shade800,
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+                onPressed: resetProgress,
+                child: const Text(
+                  'Reset Progress',
+                  style: TextStyle(fontSize: 18),
+                ),
+              ),
+            ),
+            const SizedBox(height: 25),
+            const Text(
+              'Progress is automatically saved locally using SharedPreferences.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget statCard({
+    required String title,
+    required String value,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 40),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 18),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget workoutButton({
+    required String title,
+    required Color color,
+    required int xp,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+        onPressed: () => gainXP(xp),
+        child: Text(
+          title,
+          style: const TextStyle(fontSize: 18),
+        ),
+      ),
+    );
+  }
+}
+
